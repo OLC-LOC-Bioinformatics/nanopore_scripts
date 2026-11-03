@@ -6,7 +6,6 @@ trap 'echo "[ERROR] Failed at line $LINENO with exit code $?" >&2' ERR
 SECONDS=0
 
 DORADO_PATH="/home/mathum/dorado-2.0.0-linux-x64/bin/dorado"
-KIT_NAME="SQK-RBK114-24"
 DEVICE="cuda:all"
 MODEL="sup"
 
@@ -25,21 +24,58 @@ prompt_nonempty() {
     printf '%s\n' "$value"
 }
 
-rb_to_barcode() {
-    local rb="$1"
-    rb="${rb^^}"
-    if [[ "$rb" =~ ^RB0*([0-9]+)$ ]]; then
+# Universal barcode converter - handles NB, RB, BC, or any prefix with numbers
+barcode_to_standard() {
+    local barcode="$1"
+    barcode="${barcode^^}"  # Convert to uppercase
+    
+    # Extract the numeric part from any barcode format (NB10, RB10, BC10, 10, etc.)
+    if [[ "$barcode" =~ ^[A-Z]*0*([0-9]+)$ ]]; then
         printf "barcode%02d" "${BASH_REMATCH[1]}"
     else
         echo "INVALID"
     fi
 }
 
-echo "==== Dorado pipeline ===="
-echo
+# Display usage information
+usage() {
+    cat << EOF
+Usage: $0 [POD5_DIR] [CSV_FILE] [KIT_NAME]
 
-POD5_DIR="$(prompt_nonempty 'Enter POD5 directory: ')"
-MAP_FILE="$(prompt_nonempty 'Enter sample-barcode CSV path: ')"
+Interactive mode (prompts for input):
+    $0
+
+Command-line mode (non-interactive):
+    $0 /path/to/pod5 /path/to/sample.csv "SQK-NBD114-96"
+
+Examples:
+    $0
+    $0 /data/pod5 /data/sample.csv "SQK-NBD114-96"
+    $0 /data/pod5 /data/sample.csv "SQK-RBK114-24"
+
+Barcode formats supported: NB10, RB10, BC10, 10, 010, etc.
+EOF
+    exit 0
+}
+
+# Parse command-line arguments or use interactive prompts
+if [[ "${1:-}" == "--help" ]] || [[ "${1:-}" == "-h" ]]; then
+    usage
+fi
+
+if [[ $# -eq 3 ]]; then
+    # Command-line mode
+    POD5_DIR="$1"
+    MAP_FILE="$2"
+    KIT_NAME="$3"
+else
+    # Interactive mode
+    echo "==== Dorado pipeline ===="
+    echo
+    POD5_DIR="$(prompt_nonempty 'Enter POD5 directory: ')"
+    MAP_FILE="$(prompt_nonempty 'Enter sample-barcode CSV path: ')"
+    KIT_NAME="$(prompt_nonempty 'Enter kit name (e.g., SQK-NBD114-96 or SQK-RBK114-24): ')"
+fi
 
 [[ -d "$POD5_DIR" ]] || { echo "Invalid POD5 directory: $POD5_DIR" >&2; exit 1; }
 [[ -f "$MAP_FILE" ]] || { echo "Invalid CSV file: $MAP_FILE" >&2; exit 1; }
@@ -123,7 +159,7 @@ while IFS=, read -r sample_name barcode; do
     [[ -n "$sample_name" ]] || continue
     [[ -n "$barcode" ]] || { echo "Skipping $sample_name: empty barcode" >&2; continue; }
 
-    barcode_name="$(rb_to_barcode "$barcode")"
+    barcode_name="$(barcode_to_standard "$barcode")"
     [[ "$barcode_name" != "INVALID" ]] || { echo "Invalid barcode: $barcode" >&2; continue; }
 
     safe_sample_name="$(echo "$sample_name" | tr ' /' '__')"
@@ -168,6 +204,7 @@ done < "$MAP_FILE"
 {
     echo "Dorado version: $DORADO_VERSION"
     echo "Model: $MODEL"
+    echo "Modelname: dna_r10.4.1_e8.2_400bps_sup@v5.2.0"
     echo "Kit name: $KIT_NAME"
     echo "Device: $DEVICE"
     echo "Date: $(date)"
@@ -181,6 +218,7 @@ done < "$MAP_FILE"
     echo "Run directory: $BASE_DIR"
     echo "Dorado version: $DORADO_VERSION"
     echo "Model: $MODEL"
+    echo "Modelname: dna_r10.4.1_e8.2_400bps_sup@v5.2.0"
     echo "Kit: $KIT_NAME"
     echo "Device: $DEVICE"
     echo "Elapsed seconds: $SECONDS"
